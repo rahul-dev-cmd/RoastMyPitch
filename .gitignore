@@ -9,4 +9,15 @@ node_modules
 node_modules
 firebase-applet-config.json
 .env
+*.env
+**/.env
+!.env.example
+!**/.env.example
 backend/.env
+*.db
+*.log
+err.txt
+error.log
+1st.py
+tmp/
+install-pyenv-win.ps1

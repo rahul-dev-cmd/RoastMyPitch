@@ -29,7 +29,7 @@ The result is a multi-perspective evaluation that mirrors what actually happens 
 |---|---|
 | Frontend | React 19, TypeScript, Vite 6, Tailwind CSS 4, Motion |
 | Backend | FastAPI, Uvicorn, Pydantic |
-| AI / Agents | LangGraph, Groq API (`llama-3.3-70b-versatile`) |
+| AI / Agents | LangGraph, NVIDIA NIM API (`nvidia/nemotron-3.5-lightning-30b-a3b`) |
 | Database | SQLite |
 | Streaming | Server-Sent Events (SSE) |
 
@@ -39,7 +39,7 @@ The result is a multi-perspective evaluation that mirrors what actually happens 
 
 - Python 3.10+
 - Node.js 18+
-- A Groq API key
+- An NVIDIA NIM API key (from build.nvidia.com)
 
 ### Backend
 
@@ -51,7 +51,7 @@ pip install -r requirements.txt
 Create a `.env` file inside `backend/`:
 
 ```env
-GROQ_API_KEY=your_groq_api_key_here
+NVIDIA_API_KEY=your_nvidia_api_key_here
 ```
 
 Start the server:
@@ -93,6 +93,7 @@ RoastMyPitch/
 
 | Variable | Location | Description |
 |---|---|---|
-| `GROQ_API_KEY` | `backend/.env` | Your Groq API key |
+| `NVIDIA_API_KEY` | `backend/.env` | Your NVIDIA NIM API key |
+| `NVIDIA_MODEL` | `backend/.env` | Optional model override (default: `nvidia/nemotron-3.5-lightning-30b-a3b`) |
 
 

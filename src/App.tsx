@@ -980,7 +980,7 @@ export default function App() {
 
         <div className="max-w-7xl mx-auto pt-12 border-t border-blue-400/20 text-center">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] opacity-20 text-white">
-            © 2026 RoastMyPitch • Powered by Groq • Open Innovation
+            © 2026 RoastMyPitch • Powered by NVIDIA NIM • Open Innovation
           </p>
         </div>
       </footer>
