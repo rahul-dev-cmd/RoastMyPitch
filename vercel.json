@@ -1,6 +1,20 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://roastmypitch.onrender.com/api/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/api/evaluations",
+      "destination": "https://roastmypitch-api.onrender.com/api/evaluations"
+    },
+    {
+      "source": "/api/evaluations/:path*",
+      "destination": "https://roastmypitch-api.onrender.com/api/evaluations/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://roastmypitch.onrender.com/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }
