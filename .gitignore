@@ -1,4 +1,4 @@
-﻿.env
+.env
 node_modules/
 __pycache__/
 *.pyc
@@ -20,4 +20,6 @@ err.txt
 error.log
 1st.py
 tmp/
+dist/
+server/data/evaluations.json
 install-pyenv-win.ps1

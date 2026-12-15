@@ -4,7 +4,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import List, Dict
 import json
+import re
 import traceback
+import uuid
 import asyncio
 from dotenv import load_dotenv
 from graph import debate_graph, DebateState
@@ -42,6 +44,11 @@ class AuthRequest(BaseModel):
     email: str
     password: str
     displayName: str = ""
+
+class EvaluateRequest(BaseModel):
+    name: str
+    tagline: str
+    pitch: str
 
 def run_debate(session_id: str, user_message: str, idea: str):
     """Run all 3 agents and yield results as SSE events."""
@@ -147,6 +154,82 @@ async def reply_to_debate(req: ReplyRequest):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+def _first_sentence(text: str) -> str:
+    """Extract the first concise sentence from an agent response."""
+    cleaned = re.sub(r"\*\*|__", "", text or "").strip()
+    for part in re.split(r"(?<=[.!?])\s+", cleaned):
+        part = part.strip(" -*\n\r\t")
+        if len(part) >= 20:
+            return part[:160].rstrip(" ,;:")
+    return cleaned[:160].strip()
+
+def _parse_structured_evaluation(result: Dict) -> Dict:
+    """Convert raw 3-agent LangGraph debate output into structured dashboard payload."""
+    devil = result.get("devil_response", "")
+    supporter = result.get("supporter_response", "")
+    analyst = result.get("analyst_response", "")
+
+    score_match = re.search(r"FINAL SCORE:\s*(\d+)\s*/\s*100", analyst, re.IGNORECASE)
+    score = max(0, min(100, int(score_match.group(1)))) if score_match else 0
+
+    if score >= 80:
+        verdict, verdict_subtitle = "Investor Ready", "Strong fundamentals and moat"
+    elif score >= 65:
+        verdict, verdict_subtitle = "Strong Potential", "With key improvements"
+    elif score >= 45:
+        verdict, verdict_subtitle = "Early Signal", "Validate core assumptions"
+    else:
+        verdict, verdict_subtitle = "Needs Rework", "Address core market risks first"
+
+    patterns = [
+        ("opportunity", r"(?:^|\n)\s*[-*•]?\s*(?:✓|✔|✅)\s*\*?\*?\s*(.+)"),
+        ("risk", r"(?:^|\n)\s*[-*•]?\s*(?:✗|✖|×|✘)\s*\*?\*?\s*(.+)"),
+        ("action", r"(?:^|\n)\s*[-*•]?\s*(?:→|->|➜)\s*\*?\*?\s*(.+)"),
+    ]
+    fallbacks = {
+        "opportunity": _first_sentence(supporter),
+        "risk": _first_sentence(devil),
+        "action": _first_sentence(analyst),
+    }
+
+    insights = []
+    for kind, pattern in patterns:
+        match = re.search(pattern, analyst)
+        text = re.sub(r"\*\*|__", "", match.group(1)).strip() if match else fallbacks[kind]
+        if text:
+            insights.append({"type": kind, "text": text})
+
+    word_count = len(f"{devil} {supporter} {analyst}".split())
+    read_time = max(3, min(12, round(word_count / 160)))
+
+    return {
+        "score": score,
+        "verdict": verdict,
+        "verdictSubtitle": verdict_subtitle,
+        "readTimeMinutes": read_time,
+        "insights": insights,
+        "debate": {
+            "devilsAdvocate": devil,
+            "supporter": supporter,
+            "analyst": analyst,
+        },
+    }
+
+@app.post("/evaluate")
+async def evaluate_pitch(req: EvaluateRequest):
+    """Run the 3-agent LangGraph debate and return structured JSON for the dashboard."""
+    if not req.name.strip() or not req.tagline.strip() or not req.pitch.strip():
+        raise HTTPException(status_code=400, detail="Name, tagline, and pitch are required.")
+
+    idea_prompt = f"Startup Name: {req.name.strip()}\nOne-line Pitch: {req.tagline.strip()}\n\nDetails:\n{req.pitch.strip()}"
+    session_id = f"eval_{uuid.uuid4().hex[:12]}"
+    try:
+        result = await asyncio.to_thread(run_debate, session_id, idea_prompt, idea_prompt)
+        return _parse_structured_evaluation(result)
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/auth/register")
 def register(req: AuthRequest):
