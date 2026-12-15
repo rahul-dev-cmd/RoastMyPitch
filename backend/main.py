@@ -5,11 +5,12 @@ from pydantic import BaseModel
 from typing import List, Dict
 import json
 import re
+import time
 import traceback
 import uuid
 import asyncio
 from dotenv import load_dotenv
-from graph import debate_graph, DebateState
+from graph import debate_graph, DebateState, run_debate_graph_async
 from auth_db import init_db, register_user, login_user, save_pitch_interaction, get_user_history, get_all_users, get_all_platform_history, get_db_connection
 from fastapi import HTTPException
 from agent_tools.router import (
@@ -67,10 +68,7 @@ class RedebateRequest(BaseModel):
     evidence_report: Dict | None = None
     include_market_report: bool = True
 
-def run_debate(session_id: str, user_message: str, idea: str):
-    """Run all 3 agents and yield results as SSE events."""
-
-    # Build message history
+def _build_debate_state(session_id: str, user_message: str, idea: str) -> DebateState:
     if session_id not in sessions:
         sessions[session_id] = []
 
@@ -79,7 +77,7 @@ def run_debate(session_id: str, user_message: str, idea: str):
         "content": f"Startup idea: {idea}\n\nFounder says: {user_message}" if not sessions[session_id] else user_message
     })
 
-    state: DebateState = {
+    return {
         "idea": idea,
         "messages": sessions[session_id],
         "devil_response": "",
@@ -88,23 +86,34 @@ def run_debate(session_id: str, user_message: str, idea: str):
         "round": len([m for m in sessions[session_id] if m["role"] == "user"]),
     }
 
+def run_debate(session_id: str, user_message: str, idea: str):
+    """Run all 3 agents synchronously (for CLI/test compatibility)."""
+    state = _build_debate_state(session_id, user_message, idea)
     result = debate_graph.invoke(state)
-
-    # Save agent responses to history
     sessions[session_id].append({
         "role": "assistant",
         "content": f"[Devil's Advocate]: {result['devil_response']}\n[Supporter]: {result['supporter_response']}\n[Analyst]: {result['analyst_response']}"
     })
-
     return result
+
+async def run_debate_async(session_id: str, user_message: str, idea: str):
+    """Run independent agents concurrently via asyncio.gather, then analyst."""
+    state = _build_debate_state(session_id, user_message, idea)
+    result, timings = await run_debate_graph_async(state)
+    sessions[session_id].append({
+        "role": "assistant",
+        "content": f"[Devil's Advocate]: {result['devil_response']}\n[Supporter]: {result['supporter_response']}\n[Analyst]: {result['analyst_response']}"
+    })
+    return result, timings
 
 @app.post("/start")
 async def start_debate(req: StartRequest):
     """First message — founder submits their idea."""
     async def stream():
+        t_req = time.perf_counter()
         try:
-            result = await asyncio.to_thread(
-                run_debate, req.session_id, req.idea, req.idea
+            result, _timings = await run_debate_async(
+                req.session_id, req.idea, req.idea
             )
             yield f"data: {json.dumps({'agent': 'devil', 'content': result['devil_response']})}\n\n"
             await asyncio.sleep(0.1)
@@ -123,6 +132,7 @@ async def start_debate(req: StartRequest):
                 save_pitch_interaction(req.uid, req.session_id, req.idea, messages_to_save)
                 
             yield f"data: {json.dumps({'agent': 'done'})}\n\n"
+            print(f"[TIMING] request=/start total={time.perf_counter() - t_req:.2f}s", flush=True)
         except Exception as e:
             error_msg = f"{type(e).__name__}: {str(e)}"
             print(f"ERROR in /start stream: {error_msg}")
@@ -139,9 +149,10 @@ async def reply_to_debate(req: ReplyRequest):
     idea = history[0]["content"].replace("Startup idea: ", "").split("\n")[0] if history else ""
 
     async def stream():
+        t_req = time.perf_counter()
         try:
-            result = await asyncio.to_thread(
-                run_debate, req.session_id, req.message, idea
+            result, _timings = await run_debate_async(
+                req.session_id, req.message, idea
             )
             yield f"data: {json.dumps({'agent': 'devil', 'content': result['devil_response']})}\n\n"
             await asyncio.sleep(0.1)
@@ -160,6 +171,7 @@ async def reply_to_debate(req: ReplyRequest):
                 save_pitch_interaction(req.uid, req.session_id, idea, messages_to_save)
 
             yield f"data: {json.dumps({'agent': 'done'})}\n\n"
+            print(f"[TIMING] request=/reply total={time.perf_counter() - t_req:.2f}s", flush=True)
         except Exception as e:
             error_msg = f"{type(e).__name__}: {str(e)}"
             print(f"ERROR in /reply stream: {error_msg}")
@@ -239,11 +251,17 @@ async def evaluate_pitch(req: EvaluateRequest):
     if not req.name.strip() or not req.tagline.strip() or not req.pitch.strip():
         raise HTTPException(status_code=400, detail="Name, tagline, and pitch are required.")
 
+    t_req = time.perf_counter()
     idea_prompt = f"Startup Name: {req.name.strip()}\nOne-line Pitch: {req.tagline.strip()}\n\nDetails:\n{req.pitch.strip()}"
     session_id = f"eval_{uuid.uuid4().hex[:12]}"
     try:
-        result = await asyncio.to_thread(run_debate, session_id, idea_prompt, idea_prompt)
-        return _parse_structured_evaluation(result)
+        result, timings = await run_debate_async(session_id, idea_prompt, idea_prompt)
+        structured = _parse_structured_evaluation(result)
+        total_s = time.perf_counter() - t_req
+        timings["request_total_s"] = round(total_s, 3)
+        structured["timings"] = timings
+        print(f"[TIMING] request=/evaluate total={total_s:.2f}s breakdown={timings}", flush=True)
+        return structured
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
@@ -276,6 +294,7 @@ async def redebate_with_market_and_pov(req: RedebateRequest):
     if not req.founder_pov.strip():
         raise HTTPException(status_code=400, detail="Founder point of view is required.")
 
+    t_req = time.perf_counter()
     idea_prompt = (
         f"Startup Name: {req.name.strip()}\n"
         f"One-line Pitch: {req.tagline.strip()}\n\n"
@@ -286,9 +305,12 @@ async def redebate_with_market_and_pov(req: RedebateRequest):
     market_report = req.market_report
 
     try:
+        tool_agent_s = 0.0
         if req.include_market_report and not evidence_report and not market_report:
+            t_tools = time.perf_counter()
             report_obj = await run_tool_agent(idea_prompt, max_steps=3)
             evidence_report = report_obj.model_dump()
+            tool_agent_s = time.perf_counter() - t_tools
 
         evidence_brief = (
             _format_evidence_brief(evidence_report, market_report)
@@ -337,9 +359,10 @@ async def redebate_with_market_and_pov(req: RedebateRequest):
             "analyst_response": "",
             "round": 2,
         }
-        result = await asyncio.to_thread(debate_graph.invoke, state)
+        result, debate_timings = await run_debate_graph_async(state)
         structured = _parse_structured_evaluation(result)
 
+        t_sum = time.perf_counter()
         seq_summary = await generate_sequential_summary(
             SummarizeReportRequest(
                 pitch_text=idea_prompt,
@@ -349,11 +372,22 @@ async def redebate_with_market_and_pov(req: RedebateRequest):
                 founder_pov=req.founder_pov.strip(),
             )
         )
+        summary_s = time.perf_counter() - t_sum
+
+        total_s = time.perf_counter() - t_req
+        timings = {
+            "tool_agent_s": round(tool_agent_s, 3),
+            **debate_timings,
+            "summary_s": round(summary_s, 3),
+            "request_total_s": round(total_s, 3),
+        }
+        print(f"[TIMING] request=/redebate total={total_s:.2f}s breakdown={timings}", flush=True)
 
         structured["founderPov"] = req.founder_pov.strip()
         structured["marketGrounded"] = bool(evidence_brief)
         structured["evidenceReport"] = evidence_report
         structured["sequentialSummary"] = seq_summary.model_dump()
+        structured["timings"] = timings
         return structured
     except Exception as e:
         traceback.print_exc()

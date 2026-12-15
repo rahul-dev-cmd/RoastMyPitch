@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any
 from urllib.parse import urlparse
 
@@ -123,6 +124,7 @@ async def _tavily_search(
                 raise RetryableToolError("Tavily API returned unexpected non-object JSON.")
             return data
 
+    t0 = time.perf_counter()
     data = await with_exponential_backoff(
         _do_request,
         max_retries=cfg.max_retries,
@@ -130,6 +132,7 @@ async def _tavily_search(
         max_delay=cfg.retry_max_delay_seconds,
         operation_name="tavily_search",
     )
+    print(f"[TIMING] tavily_search query={query[:60]!r} duration={time.perf_counter() - t0:.2f}s", flush=True)
 
     raw_results = data.get("results") or []
     items: list[WebSearchItem] = []
@@ -619,6 +622,7 @@ async def validate_and_execute_tool(
             ),
         )
 
+    t0 = time.perf_counter()
     try:
         if isinstance(validated, WebSearchInput):
             output: BaseModel = await execute_web_search(validated, config=config)
@@ -631,6 +635,7 @@ async def validate_and_execute_tool(
         else:
             raise NonRetryableToolError(f"Unhandled schema for tool '{tool_name}'.")
     except Exception as exc:
+        print(f"[TIMING] tool_call tool={tool_name} status=exception duration={time.perf_counter() - t0:.2f}s", flush=True)
         logger.exception("Unexpected error running tool '%s'", tool_name)
         return (
             False,
@@ -643,4 +648,5 @@ async def validate_and_execute_tool(
             ),
         )
 
+    print(f"[TIMING] tool_call tool={tool_name} status={getattr(output, 'status', 'ok')} duration={time.perf_counter() - t0:.2f}s", flush=True)
     return True, output, None

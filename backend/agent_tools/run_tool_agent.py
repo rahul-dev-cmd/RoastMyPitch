@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.messages import (
@@ -39,7 +40,7 @@ Read the founder's pitch and call the appropriate tools to gather real evidence:
 
 Rules:
 - Never invent competitors, market statistics, or URLs.
-- After receiving tool results, write a brief factual summary citing ONLY returned tool outputs and explicitly noting any 'unsupported / no evidence found' gaps.
+- After receiving tool results, write a brief factual summary strictly under 150 words citing ONLY returned tool outputs and explicitly noting any 'unsupported / no evidence found' gaps.
 """
 
 CORRECTIVE_NO_TOOLS_PROMPT = (
@@ -89,6 +90,7 @@ async def _call_model_node(state: ToolAgentState) -> dict[str, Any]:
     try:
         llm = get_llm(cfg)
         llm_with_tools = llm.bind_tools(ALL_TOOLS)
+        t0 = time.perf_counter()
         response = await with_exponential_backoff(
             lambda: llm_with_tools.ainvoke(messages),
             max_retries=cfg.max_retries,
@@ -96,6 +98,7 @@ async def _call_model_node(state: ToolAgentState) -> dict[str, Any]:
             max_delay=cfg.retry_max_delay_seconds,
             operation_name="nvidia_nim_tool_call",
         )
+        print(f"[TIMING] llm_call agent=tool_agent step={state['step_count'] + 1} duration={time.perf_counter() - t0:.2f}s", flush=True)
     except Exception as exc:
         logger.error("LLM call failed in run_tool_agent: %s", exc)
         err = ToolErrorRecord(
@@ -436,7 +439,9 @@ async def run_tool_agent(pitch_text: str, *, max_steps: int = 3) -> EvidenceRepo
         "evidence_report": None,
     }
 
+    t_total = time.perf_counter()
     final_state = await _COMPILED_TOOL_GRAPH.ainvoke(initial_state)
+    print(f"[TIMING] run_tool_agent total={time.perf_counter() - t_total:.2f}s steps={final_state.get('step_count', 0)}", flush=True)
     raw_report = final_state.get("evidence_report")
     if not raw_report:
         return EvidenceReport(

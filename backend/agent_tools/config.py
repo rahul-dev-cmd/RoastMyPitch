@@ -25,7 +25,7 @@ class AgentToolsConfig:
     llm_model: str = DEFAULT_LLM_MODEL
     llm_base_url: str = DEFAULT_LLM_BASE_URL
     llm_temperature: float = 0.0
-    llm_max_tokens: int = 2048
+    llm_max_tokens: int = 550
     llm_timeout_seconds: float = 45.0
     tavily_base_url: str = DEFAULT_TAVILY_BASE_URL
     tavily_timeout_seconds: float = 20.0
@@ -54,6 +54,7 @@ def get_llm(
     config: AgentToolsConfig | None = None,
     *,
     temperature: float | None = None,
+    max_tokens: int | None = None,
 ) -> ChatOpenAI:
     """Return an async-capable ChatOpenAI client configured for NVIDIA NIM.
 
@@ -69,7 +70,7 @@ def get_llm(
         base_url=cfg.llm_base_url,
         api_key=SecretStr(cfg.nvidia_api_key),
         temperature=cfg.llm_temperature if temperature is None else temperature,
-        max_tokens=cfg.llm_max_tokens,
+        max_tokens=cfg.llm_max_tokens if max_tokens is None else max_tokens,
         timeout=cfg.llm_timeout_seconds,
         max_retries=0,
     )

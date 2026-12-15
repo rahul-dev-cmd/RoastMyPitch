@@ -107,6 +107,7 @@ Return ONLY strict JSON matching this exact schema (no markdown, no extra text):
   const body = {
     model,
     temperature: 0.4,
+    max_tokens: 450,
     messages: [
       { role: 'system', content: systemPrompt },
       {
