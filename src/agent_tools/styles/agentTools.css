@@ -1,0 +1,411 @@
+/*
+ * Scoped editorial styles matching the existing RoastMyPitch dashboard UI.
+ * All selectors are prefixed with .rmp-at- so existing global styles, Tailwind
+ * classes, sidebar, header, and Overview components are never affected.
+ */
+
+:root {
+  --rmp-at-bg: #f7f6f2;
+  --rmp-at-surface: #faf9f6;
+  --rmp-at-surface-alt: #f2f0ea;
+  --rmp-at-border: #e5e2d9;
+  --rmp-at-border-strong: #d6d2c6;
+  --rmp-at-text: #161616;
+  --rmp-at-text-muted: #66645e;
+  --rmp-at-accent: #183629;
+  --rmp-at-accent-hover: #122a20;
+  --rmp-at-accent-soft: #e7ede9;
+  --rmp-at-warn-bg: #f4efe2;
+  --rmp-at-warn-border: #e2d4b7;
+  --rmp-at-warn-text: #7a5618;
+  --rmp-at-error-bg: #f7ecea;
+  --rmp-at-error-border: #e6ccc7;
+  --rmp-at-error-text: #8c3226;
+  --rmp-at-font-serif: var(--font-display, "Playfair Display", Georgia, serif);
+  --rmp-at-font-sans: var(--font-sans, "Inter", -apple-system, BlinkMacSystemFont, sans-serif);
+  --rmp-at-radius-card: 14px;
+  --rmp-at-radius-btn: 8px;
+}
+
+.rmp-at-root {
+  color: var(--rmp-at-text);
+  font-family: var(--rmp-at-font-sans);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rmp-at-root *,
+.rmp-at-root *::before,
+.rmp-at-root *::after {
+  box-sizing: border-box;
+}
+
+.rmp-at-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.rmp-at-title {
+  margin: 0;
+  font-family: var(--rmp-at-font-serif);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--rmp-at-text);
+}
+
+.rmp-at-subtitle {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--rmp-at-text-muted);
+}
+
+.rmp-at-card {
+  background: var(--rmp-at-surface);
+  border: 1px solid var(--rmp-at-border);
+  border-radius: var(--rmp-at-radius-card);
+  padding: 24px;
+  margin-bottom: 20px;
+}
+
+.rmp-at-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.rmp-at-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--rmp-at-text);
+}
+
+.rmp-at-serif-heading {
+  margin: 0 0 6px;
+  font-family: var(--rmp-at-font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--rmp-at-text);
+}
+
+.rmp-at-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: var(--rmp-at-radius-btn);
+  border: 1px solid var(--rmp-at-accent);
+  background: var(--rmp-at-accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, opacity 150ms ease;
+}
+
+.rmp-at-btn:hover:not(:disabled) {
+  background: var(--rmp-at-accent-hover);
+}
+
+.rmp-at-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rmp-at-btn-secondary {
+  background: transparent;
+  color: var(--rmp-at-text);
+  border: 1px solid var(--rmp-at-border-strong);
+}
+
+.rmp-at-btn-secondary:hover:not(:disabled) {
+  background: var(--rmp-at-surface-alt);
+}
+
+.rmp-at-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rmp-at-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rmp-at-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rmp-at-text-muted);
+}
+
+.rmp-at-input,
+.rmp-at-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--rmp-at-border-strong);
+  background: #ffffff;
+  color: var(--rmp-at-text);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 150ms ease;
+}
+
+.rmp-at-input:focus,
+.rmp-at-textarea:focus {
+  border-color: var(--rmp-at-accent);
+}
+
+.rmp-at-textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+
+.rmp-at-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rmp-at-item {
+  padding: 16px 18px;
+  border: 1px solid var(--rmp-at-border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.rmp-at-item-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.rmp-at-item-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--rmp-at-text);
+}
+
+.rmp-at-item-body {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--rmp-at-text-muted);
+}
+
+.rmp-at-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--rmp-at-surface-alt);
+  border: 1px solid var(--rmp-at-border);
+  color: var(--rmp-at-accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rmp-at-source-link:hover {
+  border-color: var(--rmp-at-accent);
+  text-decoration: underline;
+}
+
+.rmp-at-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.rmp-at-pill-ok {
+  background: var(--rmp-at-accent-soft);
+  color: var(--rmp-at-accent);
+}
+
+.rmp-at-pill-warn {
+  background: var(--rmp-at-warn-bg);
+  border: 1px solid var(--rmp-at-warn-border);
+  color: var(--rmp-at-warn-text);
+}
+
+.rmp-at-pill-error {
+  background: var(--rmp-at-error-bg);
+  border: 1px solid var(--rmp-at-error-border);
+  color: var(--rmp-at-error-text);
+}
+
+.rmp-at-notice {
+  padding: 14px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.rmp-at-notice-warn {
+  background: var(--rmp-at-warn-bg);
+  border: 1px solid var(--rmp-at-warn-border);
+  color: var(--rmp-at-warn-text);
+}
+
+.rmp-at-notice-error {
+  background: var(--rmp-at-error-bg);
+  border: 1px solid var(--rmp-at-error-border);
+  color: var(--rmp-at-error-text);
+}
+
+.rmp-at-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.rmp-at-kpi {
+  padding: 14px 16px;
+  border: 1px solid var(--rmp-at-border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.rmp-at-kpi-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--rmp-at-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+
+.rmp-at-kpi-value {
+  font-family: var(--rmp-at-font-serif);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--rmp-at-text);
+}
+
+.rmp-at-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--rmp-at-border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.rmp-at-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.rmp-at-table th,
+.rmp-at-table td {
+  padding: 10px 12px;
+  text-align: right;
+  border-bottom: 1px solid var(--rmp-at-border);
+  white-space: nowrap;
+}
+
+.rmp-at-table th:first-child,
+.rmp-at-table td:first-child {
+  text-align: left;
+}
+
+.rmp-at-table th {
+  background: var(--rmp-at-surface-alt);
+  color: var(--rmp-at-text-muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.rmp-at-table tr:last-child td {
+  border-bottom: none;
+}
+
+.rmp-at-flag-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rmp-at-flag-item {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--rmp-at-warn-bg);
+  border: 1px solid var(--rmp-at-warn-border);
+  color: var(--rmp-at-warn-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rmp-at-empty {
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--rmp-at-text-muted);
+  font-size: 14px;
+  border: 1px dashed var(--rmp-at-border-strong);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.rmp-at-skeleton {
+  height: 16px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #edeae1 25%, #f5f3ec 50%, #edeae1 75%);
+  background-size: 200% 100%;
+  animation: rmpAtShimmer 1.4s infinite linear;
+}
+
+@keyframes rmpAtShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.rmp-at-summary-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--rmp-at-text);
+  white-space: pre-wrap;
+}
+
+.rmp-at-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

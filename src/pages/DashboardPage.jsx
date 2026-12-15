@@ -21,6 +21,14 @@ import ScoreRing from '../components/ScoreRing';
 import FundabilityChart from '../components/FundabilityChart';
 import NewEvaluationModal from '../components/NewEvaluationModal';
 import EvaluationDetailDrawer from '../components/EvaluationDetailDrawer';
+import {
+  CompetitorAnalysisPanel,
+  EvidenceReportPanel,
+  MarketResearchPanel,
+  useAgentTools,
+} from '../agent_tools';
+
+const FASTAPI_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: Home },
@@ -102,6 +110,7 @@ export default function DashboardPage({ onNavigateHome }) {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState(null);
+  const agentTools = useAgentTools({ baseUrl: FASTAPI_URL });
 
   useEffect(() => {
     async function fetchEvaluations() {
@@ -390,8 +399,8 @@ export default function DashboardPage({ onNavigateHome }) {
               </motion.div>
             )}
 
-            {/* MY PITCHES / REPORTS LIST VIEW */}
-            {(activeNav === 'pitches' || activeNav === 'reports') && (
+            {/* MY PITCHES LIST VIEW */}
+            {activeNav === 'pitches' && (
               <motion.section
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -400,7 +409,7 @@ export default function DashboardPage({ onNavigateHome }) {
               >
                 <div className="flex items-center justify-between border-b border-hairline pb-4">
                   <h2 className="text-[16px] font-semibold text-ink">
-                    {activeNav === 'pitches' ? 'Evaluated Pitches' : 'Saved Reports'}
+                    Evaluated Pitches
                   </h2>
                   <span className="font-mono text-[12px] text-ink-muted tabular-nums">
                     {evaluations.length} TOTAL
@@ -456,8 +465,123 @@ export default function DashboardPage({ onNavigateHome }) {
               </motion.section>
             )}
 
-            {/* PLACEHOLDER ROUTES FOR REMAINING SIDEBAR TABS */}
-            {(activeNav === 'market' || activeNav === 'competitors' || activeNav === 'settings') && (
+            {/* REPORTS VIEW (Saved Reports + Grounded Evidence Report & Financial Audit) */}
+            {activeNav === 'reports' && (
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
+                className="mt-7 space-y-6"
+              >
+                {evaluations.length > 0 && (
+                  <section className="rounded-[12px] border border-hairline bg-cream-card p-6">
+                    <div className="flex items-center justify-between border-b border-hairline pb-4">
+                      <h2 className="text-[16px] font-semibold text-ink">Saved Reports</h2>
+                      <span className="font-mono text-[12px] text-ink-muted tabular-nums">
+                        {evaluations.length} TOTAL
+                      </span>
+                    </div>
+                    <ul className="divide-y divide-hairline">
+                      {[...evaluations].reverse().map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-4 py-4"
+                        >
+                          <div>
+                            <div className="font-display text-[19px] font-bold text-ink">
+                              {item.name}
+                            </div>
+                            <div className="text-[13.5px] text-ink-secondary">{item.tagline}</div>
+                            <div className="mt-1 text-[12px] text-ink-muted">
+                              {formatFullDate(item.createdAt)} • {item.verdict}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-4">
+                            <span className="rounded-[4px] border border-hairline bg-cream-bg px-3 py-1 font-mono text-[13px] font-semibold text-forest tabular-nums">
+                              {item.score}/100
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedReport(item)}
+                              className="inline-flex items-center gap-1 text-[13.5px] font-medium text-ink hover:text-forest"
+                            >
+                              View Report <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(item.id)}
+                              className="rounded-[4px] p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-800 transition-colors"
+                              aria-label={`Delete ${item.name}`}
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.65} />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+
+                <EvidenceReportPanel
+                  pitchText={latest ? `${latest.name} — ${latest.tagline}\n\n${latest.pitch}` : ''}
+                  latestEvaluation={latest}
+                  evidenceReport={agentTools.evidenceReport}
+                  marketResult={agentTools.marketResult}
+                  competitorResult={agentTools.competitorResult}
+                  financialResult={agentTools.financialResult}
+                  summaryResult={agentTools.summaryResult}
+                  loadingReport={agentTools.loading.report}
+                  loadingFinancial={agentTools.loading.financial}
+                  loadingSummary={agentTools.loading.summary}
+                  reportError={agentTools.error.report}
+                  financialError={agentTools.error.financial}
+                  summaryError={agentTools.error.summary}
+                  onRunFullResearch={agentTools.runFullResearch}
+                  onRunFinancialCheck={agentTools.runFinancialCheck}
+                  onRunReportSummary={agentTools.runReportSummary}
+                />
+              </motion.div>
+            )}
+
+            {/* MARKET RESEARCH VIEW */}
+            {activeNav === 'market' && (
+              <motion.section
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
+                className="mt-7"
+              >
+                <MarketResearchPanel
+                  defaultIndustry={latest?.tagline || ''}
+                  marketResult={agentTools.marketResult}
+                  loading={agentTools.loading.market}
+                  error={agentTools.error.market}
+                  onRunMarketResearch={agentTools.runMarketResearch}
+                />
+              </motion.section>
+            )}
+
+            {/* COMPETITOR ANALYSIS VIEW */}
+            {activeNav === 'competitors' && (
+              <motion.section
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
+                className="mt-7"
+              >
+                <CompetitorAnalysisPanel
+                  defaultDescription={latest ? `${latest.name}: ${latest.tagline}` : ''}
+                  competitorResult={agentTools.competitorResult}
+                  loading={agentTools.loading.competitors}
+                  error={agentTools.error.competitors}
+                  onRunCompetitorResearch={agentTools.runCompetitorResearch}
+                />
+              </motion.section>
+            )}
+
+            {/* SETTINGS VIEW */}
+            {activeNav === 'settings' && (
               <motion.section
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -490,6 +614,15 @@ export default function DashboardPage({ onNavigateHome }) {
 
       <EvaluationDetailDrawer
         evaluation={selectedReport}
+        marketResult={agentTools.marketResult}
+        competitorResult={agentTools.competitorResult}
+        evidenceReport={agentTools.evidenceReport}
+        financialResult={agentTools.financialResult}
+        onRunReportSummary={agentTools.runReportSummary}
+        onUpdatedEvaluation={(updatedEval, updatedList) => {
+          setEvaluations(updatedList);
+          setSelectedReport(updatedEval);
+        }}
         onClose={() => setSelectedReport(null)}
       />
     </div>

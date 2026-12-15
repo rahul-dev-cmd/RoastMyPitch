@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { runPitchEvaluation } from './services/evaluator.js';
+import { runPitchEvaluation, runPitchRedebate } from './services/evaluator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -64,6 +64,59 @@ app.post('/api/evaluations', async (req, res) => {
     await writeEvaluations(evaluations);
 
     res.status(201).json({ evaluation, evaluations });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Re-debate an existing evaluation with market report + founder POV
+app.post('/api/evaluations/:id/redebate', async (req, res) => {
+  const { founderPov, marketReport = null, evidenceReport = null, includeMarketReport = true } =
+    req.body || {};
+
+  if (!founderPov?.trim()) {
+    return res.status(400).json({
+      error: 'Please state your point of view on why this idea is worth building.',
+    });
+  }
+
+  try {
+    const evaluations = await readEvaluations();
+    const index = evaluations.findIndex((item) => item.id === req.params.id);
+    if (index === -1) {
+      return res.status(404).json({ error: 'Evaluation not found.' });
+    }
+
+    const updated = await runPitchRedebate(evaluations[index], {
+      founderPov,
+      marketReport,
+      evidenceReport,
+      includeMarketReport,
+    });
+    evaluations[index] = updated;
+    await writeEvaluations(evaluations);
+
+    res.json({ evaluation: updated, evaluations });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Save a generated sequential summary onto an existing evaluation
+app.patch('/api/evaluations/:id/summary', async (req, res) => {
+  const { sequentialSummary } = req.body || {};
+  if (!sequentialSummary) {
+    return res.status(400).json({ error: 'sequentialSummary is required.' });
+  }
+  try {
+    const evaluations = await readEvaluations();
+    const index = evaluations.findIndex((item) => item.id === req.params.id);
+    if (index === -1) {
+      return res.status(404).json({ error: 'Evaluation not found.' });
+    }
+    evaluations[index] = { ...evaluations[index], sequentialSummary };
+    await writeEvaluations(evaluations);
+    res.json({ evaluation: evaluations[index], evaluations });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

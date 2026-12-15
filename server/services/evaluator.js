@@ -142,3 +142,47 @@ Return ONLY strict JSON matching this exact schema (no markdown, no extra text):
   const parsed = extractJson(content);
   return normalizeEvaluation(parsed, { name, tagline, pitch });
 }
+
+export async function runPitchRedebate(
+  existingEvaluation,
+  { founderPov, marketReport = null, evidenceReport = null, includeMarketReport = true }
+) {
+  const evaluateUrl = process.env.FASTAPI_EVALUATE_URL || 'http://localhost:8000/evaluate';
+  const redebateUrl = evaluateUrl.replace(/\/evaluate\/?$/, '/redebate');
+
+  const res = await fetch(redebateUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: existingEvaluation.name,
+      tagline: existingEvaluation.tagline,
+      pitch: existingEvaluation.pitch,
+      founder_pov: founderPov,
+      previous_debate: existingEvaluation.debate || null,
+      market_report: marketReport,
+      evidence_report: evidenceReport,
+      include_market_report: Boolean(includeMarketReport),
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Agent re-debate error (${res.status}): ${errText}`);
+  }
+
+  const data = await res.json();
+  const normalized = normalizeEvaluation(data, existingEvaluation);
+
+  return {
+    ...existingEvaluation,
+    ...normalized,
+    id: existingEvaluation.id,
+    createdAt: existingEvaluation.createdAt,
+    previousScore: existingEvaluation.score,
+    founderPov: data.founderPov || founderPov.trim(),
+    marketGrounded: Boolean(data.marketGrounded),
+    evidenceReport: data.evidenceReport || existingEvaluation.evidenceReport || null,
+    sequentialSummary: data.sequentialSummary || existingEvaluation.sequentialSummary || null,
+    redebatedAt: new Date().toISOString(),
+  };
+}

@@ -12,6 +12,12 @@ from dotenv import load_dotenv
 from graph import debate_graph, DebateState
 from auth_db import init_db, register_user, login_user, save_pitch_interaction, get_user_history, get_all_users, get_all_platform_history, get_db_connection
 from fastapi import HTTPException
+from agent_tools.router import (
+    SummarizeReportRequest,
+    generate_sequential_summary,
+    router as research_router,
+)
+from agent_tools.run_tool_agent import run_tool_agent
 
 load_dotenv()
 
@@ -19,6 +25,7 @@ load_dotenv()
 init_db()
 
 app = FastAPI()
+app.include_router(research_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,6 +56,16 @@ class EvaluateRequest(BaseModel):
     name: str
     tagline: str
     pitch: str
+
+class RedebateRequest(BaseModel):
+    name: str
+    tagline: str
+    pitch: str
+    founder_pov: str
+    previous_debate: Dict | None = None
+    market_report: Dict | None = None
+    evidence_report: Dict | None = None
+    include_market_report: bool = True
 
 def run_debate(session_id: str, user_message: str, idea: str):
     """Run all 3 agents and yield results as SSE events."""
@@ -231,6 +248,117 @@ async def evaluate_pitch(req: EvaluateRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
+def _format_evidence_brief(evidence_report: Dict | None, market_report: Dict | None) -> str:
+    """Format grounded market and tool evidence into concise prompt context for re-debate."""
+    lines: List[str] = []
+    if evidence_report:
+        if evidence_report.get("agent_summary"):
+            lines.append(f"Research Summary: {evidence_report['agent_summary']}")
+        for m in evidence_report.get("market_research") or []:
+            for f in (m.get("findings") or [])[:3]:
+                lines.append(f"- Market Signal: {f.get('finding', '')} (Source: {f.get('source_url', '')})")
+        for c in evidence_report.get("competitor_research") or []:
+            for comp in (c.get("competitors") or [])[:4]:
+                lines.append(f"- Competitor: {comp.get('name', '')} — {comp.get('description', '')} ({comp.get('source_url', '')})")
+        for fc in evidence_report.get("financial_checks") or []:
+            if fc.get("runway_status"):
+                lines.append(f"- Financial Model: {fc['runway_status']}")
+            for flag in fc.get("flags") or []:
+                lines.append(f"- Financial Flag: {flag}")
+    elif market_report:
+        for f in (market_report.get("findings") or [])[:4]:
+            lines.append(f"- Market Signal ({market_report.get('industry', '')}, {market_report.get('region', 'Global')}): {f.get('finding', '')} (Source: {f.get('source_url', '')})")
+    return "\n".join(lines).strip()
+
+@app.post("/redebate")
+async def redebate_with_market_and_pov(req: RedebateRequest):
+    """Re-run the 3-agent debate incorporating the market/evidence report and founder POV."""
+    if not req.founder_pov.strip():
+        raise HTTPException(status_code=400, detail="Founder point of view is required.")
+
+    idea_prompt = (
+        f"Startup Name: {req.name.strip()}\n"
+        f"One-line Pitch: {req.tagline.strip()}\n\n"
+        f"Details:\n{req.pitch.strip()}"
+    )
+
+    evidence_report = req.evidence_report
+    market_report = req.market_report
+
+    try:
+        if req.include_market_report and not evidence_report and not market_report:
+            report_obj = await run_tool_agent(idea_prompt, max_steps=3)
+            evidence_report = report_obj.model_dump()
+
+        evidence_brief = (
+            _format_evidence_brief(evidence_report, market_report)
+            if req.include_market_report
+            else ""
+        )
+
+        debate_messages: List[Dict] = [
+            {
+                "role": "user",
+                "content": (
+                    f"{idea_prompt}\n\nGrounded Market & Evidence Report:\n{evidence_brief}"
+                    if evidence_brief
+                    else idea_prompt
+                ),
+            }
+        ]
+        if req.previous_debate:
+            prev_devil = req.previous_debate.get("devilsAdvocate", "")
+            prev_supporter = req.previous_debate.get("supporter", "")
+            prev_analyst = req.previous_debate.get("analyst", "")
+            if prev_devil or prev_supporter or prev_analyst:
+                debate_messages.append({
+                    "role": "assistant",
+                    "content": (
+                        f"[Devil's Advocate]: {prev_devil}\n"
+                        f"[Supporter]: {prev_supporter}\n"
+                        f"[Analyst]: {prev_analyst}"
+                    ),
+                })
+
+        debate_messages.append({
+            "role": "user",
+            "content": (
+                f"Founder's Point of View (Why this idea is worth building): {req.founder_pov.strip()}\n\n"
+                "Re-debate this startup carefully. Weigh the founder's point of view against the "
+                "grounded market report, competitors, and execution risks, and provide an updated verdict and FINAL SCORE: X/100."
+            ),
+        })
+
+        state: DebateState = {
+            "idea": idea_prompt,
+            "messages": debate_messages,
+            "devil_response": "",
+            "supporter_response": "",
+            "analyst_response": "",
+            "round": 2,
+        }
+        result = await asyncio.to_thread(debate_graph.invoke, state)
+        structured = _parse_structured_evaluation(result)
+
+        seq_summary = await generate_sequential_summary(
+            SummarizeReportRequest(
+                pitch_text=idea_prompt,
+                evidence_report=evidence_report,
+                market_research=market_report,
+                debate=structured["debate"],
+                founder_pov=req.founder_pov.strip(),
+            )
+        )
+
+        structured["founderPov"] = req.founder_pov.strip()
+        structured["marketGrounded"] = bool(evidence_brief)
+        structured["evidenceReport"] = evidence_report
+        structured["sequentialSummary"] = seq_summary.model_dump()
+        return structured
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.post("/auth/register")
 def register(req: AuthRequest):
     if not req.email or not req.password or not req.displayName:
@@ -273,4 +401,4 @@ def admin_history(uid: str):
     conn.close()
     if not user or user["email"] != 'kumari.nikita121002@gmail.com':
         raise HTTPException(status_code=403, detail="Forbidden")
-    return get_all_platform_history()
+    return get_all_platform_history()
